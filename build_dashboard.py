@@ -138,7 +138,7 @@ def build(day: date) -> str:
         tile("Sign-ups", tot(alltime, "signups"), tot(week, "signups"), tot(prev, "signups"), "since Oct 15 · new Picsart accounts"),
         tile("Paid", tot(alltime, "paid"), tot(week, "paid"), tot(prev, "paid"), "since Oct 15 · subscriptions or credits"),
     ])
-    history = [(d, sum(v["views"] or 0 for v in bp.snapshot_at(sha).values())) for d, sha in commits if d < day]
+    history = [(d, sum(v["views"] or 0 for v in bp.snapshot_on(d, commits).values())) for d, sha in commits if d < day]
     history.append((day, sum(v["views"] or 0 for v in now.values())))
     reach_chart = bp.overall_chart(history)
 
