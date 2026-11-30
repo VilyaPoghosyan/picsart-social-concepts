@@ -62,6 +62,10 @@ PURPOSE = {
     "ballerina": "Reach through a character people follow for her: a stunning ballerina who finishes giant food.",
     "pingi": "Reach through a character people follow for her: a cute-but-angry baby penguin living relatable adult life.",
     "rich_lolita": "Reach through a character people follow for her: Rich Ronnie's trillionaire red-haired wife and her luxury life.",
+    "rich_johnny": "Reach through a character people follow for him: a loud, flashy show-off who lives to flex his money.",
+    "dolly": "Reach through a character people follow for her: a baby-doll faced girl on dance, beauty and fashion trends.",
+    "strong_arthur": "Reach through a character people follow for him: a grandpa with impossible strength in the gym and beyond.",
+    "big_hands_boris": "Reach through a character people follow for him: a deadpan street-food cook with giant hands.",
 }
 
 # The AI influencer accounts (Instagram only, no Picsart branding, ADR 0006). slug = their bio-link utm_campaign.
@@ -78,6 +82,14 @@ INFLUENCERS = [
          concept="AI influencer @pingi.ai: a baby penguin girl in everyday office, gym and money moments."),
     dict(slug="rich_lolita", handle="richlolita.ai", name="Rich Lolita", launched=date(2026, 11, 19),
          concept="AI influencer @richlolita.ai: Rich Ronnie's wife, a red-haired trillionaire, recasts of viral luxury clips."),
+    dict(slug="rich_johnny", handle="richjohnny.ai", name="Rich Johnny", launched=date(2026, 11, 24),
+         concept="AI influencer @richjohnny.ai: an over-the-top rich show-off, recasts of viral flex clips."),
+    dict(slug="dolly", handle="dollylucy.ai", name="Dolly Lucy", launched=date(2026, 11, 25),
+         concept="AI influencer @dollylucy.ai: a baby-doll faced girl, recasts of viral dance, beauty and fashion clips."),
+    dict(slug="strong_arthur", handle="strongarthur.ai", name="Strong Arthur", launched=date(2026, 11, 25),
+         concept="AI influencer @strongarthur.ai: a super-strong grandpa, recasts of viral gym and strength clips."),
+    dict(slug="big_hands_boris", handle="bigboris.ai", name="Big Boris", launched=date(2026, 11, 25),
+         concept="AI influencer @bigboris.ai: a cook with giant hands, recasts of viral street-food clips."),
 ]
 def accounts() -> list[dict]:
     return be.BRANDS + INFLUENCERS
@@ -163,7 +175,12 @@ def snapshot(root: Path) -> dict:
     finally:
         be.HERE = HERE
     inf = root / "influencers.json"
-    data = json.loads(inf.read_text())["accounts"] if inf.exists() else {}
+    out.update(influencer_rows(json.loads(inf.read_text())["accounts"] if inf.exists() else {}))
+    return out
+
+
+def influencer_rows(data: dict) -> dict:
+    out = {}
     for b in INFLUENCERS:
         a = data.get(b["handle"])
         if a is not None:
@@ -171,6 +188,19 @@ def snapshot(root: Path) -> dict:
             views = a.get("views") if "views" in a else sum(a.get("reels", {}).values())
             out[b["slug"]] = dict(views=views, raw_views=views, fol=a.get("followers"), eng=a.get("eng"), posts=a.get("posts"), pins=0)
     return out
+
+
+def influencer_commits() -> list[tuple[date, str]]:
+    """The last influencers.json commit of every day, oldest first. It is committed apart from the brand report,
+    sometimes after it on the same day, so the report commit of that day can hold the week before's file."""
+    log = subprocess.run(["git", "-C", str(HERE), "log", "--format=%h %ad", "--date=format:%Y-%m-%d", "--", "influencers.json"],
+                         capture_output=True, text=True, check=True).stdout.split("\n")
+    days: dict[date, str] = {}
+    for line in log:
+        if line.strip():
+            sha, d = line.split()
+            days.setdefault(date.fromisoformat(d), sha)
+    return sorted(days.items())
 
 
 def report_commits() -> list[tuple[date, str]]:
@@ -199,6 +229,10 @@ def snapshot_on(day: date, commits: list[tuple[date, str]]) -> dict:
     """The brand numbers as the last report commit on or before `day` left them."""
     before = [sha for d, sha in commits if d <= day]
     snap = snapshot_at(before[-1]) if before else {}
+    inf = [sha for d, sha in influencer_commits() if d <= day]
+    if inf:
+        shown = subprocess.run(["git", "-C", str(HERE), "show", f"{inf[-1]}:influencers.json"], capture_output=True, text=True, check=True)
+        snap.update(influencer_rows(json.loads(shown.stdout)["accounts"]))
     for b in INFLUENCERS:  # an account that did not exist yet on that day had nothing yet
         if b["slug"] not in snap and b["launched"] > day:
             snap[b["slug"]] = dict(views=0, raw_views=0, fol=0, eng=0, posts=0, pins=0)
@@ -293,7 +327,7 @@ def auto_notes(week: dict, prev: dict, names: dict, tw: dict, ta: dict) -> list[
         who = (f"Only 1 real visitor reached Picsart this week, from {names[lead]}" if n == 1 else
                f"{names[lead]} sent {week[lead]['visits']} of the {n} visitors from the Instagram app to Picsart this week")
         out.append(f"{who}; {'nobody' if not ai else ai} used a Picsart AI tool.")
-    else:
+    elif tw["visits"] == 0:  # None = not read yet, never "nobody"
         out.append("No brand sent a real visitor to Picsart this week.")
     if ta["conv"] == 0:
         out.append("No sign-ups or purchases from any brand yet.")
@@ -312,7 +346,7 @@ def since_line(b: dict, n: dict) -> str:
 
 
 def count_word(n: int) -> str:
-    return ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][n] if n <= 10 else str(n)
+    return ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen"][n] if n <= 15 else str(n)
 
 
 def stat_cards(vals: dict, meanings: dict, sub: dict) -> str:
@@ -423,7 +457,7 @@ def build(day: date) -> str:
     history = []
     for d, sha in commits:
         if d < day:
-            history.append((d, sum(v["views"] or 0 for v in snapshot_at(sha).values())))  # same rule as the cards
+            history.append((d, sum(v["views"] or 0 for v in snapshot_on(d, commits).values())))  # same rule as the cards
     history.append((day, sum(v["views"] or 0 for v in now.values())))
 
     names = {b["slug"]: b["name"] for b in accounts()}
