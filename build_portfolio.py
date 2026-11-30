@@ -608,6 +608,7 @@ def main() -> None:
     ap.add_argument("--day", type=date.fromisoformat, default=date.today(), help="report day (default today)")
     ap.add_argument("--png", action="store_true", help="also render portfolio.png for Slack")
     ap.add_argument("--publish", action="store_true", help="commit the portfolio files and push them to GitHub Pages")
+    ap.add_argument("--gitlab", action="store_true", help="also publish the self-contained page to the GitLab Pages site under /portfolio/")
     a = ap.parse_args()
     if not (CONV / f"{a.day.isoformat()}.json").exists():
         sys.exit(f"Missing {CONV / (a.day.isoformat() + '.json')}: write this week's Argus numbers first.")
@@ -622,6 +623,29 @@ def main() -> None:
         print(png(page))
     if a.publish:
         publish(a.day)
+    if a.gitlab:
+        gitlab_publish(page, a.day)
+
+
+GITLAB = Path.home() / "vilya-ai/projects/social-performance-dashboard-site"  # gitlab.com/vilya.poghosyan/social-performance-dashboard
+
+
+def gitlab_publish(page: Path, day: date) -> None:
+    """Self-contained copy (fonts and CSS inlined, images next to it, noindex) under /portfolio/ of the dashboard site."""
+    pub = GITLAB / "public/portfolio"
+    pub.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["python3", str(KIT.parent / "scripts/inline_assets.py"), str(page), "-o", str(pub / "index.html")], check=True)
+    h = (pub / "index.html").read_text()
+    if 'name="robots"' not in h:
+        h = h.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="robots" content="noindex">', 1)
+    (pub / "index.html").write_text(h)
+    shutil.copytree(OUT / "img", pub / "img", dirs_exist_ok=True)
+    run = lambda *x: subprocess.run(["git", "-C", str(GITLAB), *x], check=True)  # noqa: E731
+    run("add", "--", "public/portfolio")
+    if subprocess.run(["git", "-C", str(GITLAB), "diff", "--cached", "--quiet"]).returncode:
+        run("commit", "-q", "-m", f"feat: portfolio page {day.isoformat()}")
+        run("push", "-q", "origin", "HEAD:main")
+    print("gitlab: pushed, live https://social-performance-dashboard-ac007a.gitlab.io/portfolio/")
 
 
 if __name__ == "__main__":
