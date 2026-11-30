@@ -337,6 +337,20 @@ def auto_notes(week: dict, prev: dict, names: dict, tw: dict, ta: dict) -> list[
     return out
 
 
+def instagram(b: dict) -> tuple[str, str]:
+    """The account's Instagram handle (without @) and profile URL."""
+    if b.get("handle"):
+        return b["handle"], f"https://www.instagram.com/{b['handle']}/"
+    _, handle, url = next(x for x in b["plats"] if x[0] == "Instagram")
+    return handle.lstrip("@"), url
+
+
+def link_handle(b: dict, text: str) -> str:
+    """The @handle inside an (already escaped) concept line, as a link to the profile."""
+    handle, url = instagram(b)
+    return text.replace(f"@{E(handle)}", f'<a class="ig" href="{E(url)}" target="_blank" rel="noopener">@{E(handle)}</a>', 1)
+
+
 def since_line(b: dict, n: dict) -> str:
     if n.get("posts") is None:
         return ""
@@ -433,8 +447,10 @@ def build(day: date) -> str:
 
     heads = "".join(f'<th scope="col">{E(label)}</th>' for _, label, *_ in CLASSES)
     week_rows, all_rows = [], []
-    def name_cell(b):  # profile picture + name, as on the executive summary
-        return f'<span class="bn"><img src="img/{b["slug"]}.jpg" alt="">{E(b["name"])}</span>'
+    def name_cell(b):  # profile picture + name, as on the executive summary, with the Instagram profile one click away
+        handle, url = instagram(b)
+        return (f'<span class="bn"><img src="img/{b["slug"]}.jpg" alt=""><span class="bnt">{E(b["name"])}'
+                f'<a class="ig" href="{E(url)}" target="_blank" rel="noopener">@{E(handle)}</a></span></span>')
 
     def by_reach(table):  # highest reach first, unknown last
         return sorted(accounts(), key=lambda b: -(table[b["slug"]]["views"] if table[b["slug"]]["views"] is not None else -1))
@@ -450,7 +466,7 @@ def build(day: date) -> str:
         views_all = fmt(alltime[s]["views"], "views") if alltime[s]["views"] is not None else f'{now[s]["raw_views"]:,} (partly synced)'
         all_rows.append(
             f'<tr><th scope="row">{name_cell(b)}<span class="pp">{E(PURPOSE[s])}</span>'
-            f'<span class="cc">{E(b["concept"])}{E(pins)} {since_line(b, now[s])}</span></th>'
+            f'<span class="cc">{link_handle(b, E(b["concept"]))}{E(pins)} {since_line(b, now[s])}</span></th>'
             f'<td data-label="Reach"><b class="n">{views_all}</b></td>' + "".join(
                 f'<td data-label="{E(label)}"><b class="n">{fmt(alltime[s][k], k)}</b></td>' for k, label, *_ in CLASSES[1:]) + "</tr>")
 
