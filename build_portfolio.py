@@ -412,6 +412,21 @@ def funnel_data(f: dict, now: dict, wk1: dict, week: dict, alltime: dict, conv: 
     }
 
 
+def funnel_section(day: date) -> tuple[str, str, str]:
+    """The portfolio's 'From views to paying' funnel for report day `day`, for other pages (the visitors page).
+    Same inputs as the portfolio: snapshots for views, funnel/<day>.json and conversion/weekly/<day>.json for the rest."""
+    fpath = FUNNEL / f"{day.isoformat()}.json"
+    if not fpath.exists():
+        return "", "", ""
+    commits = report_commits()
+    now, wk1 = snapshot(HERE), snapshot_on(day - timedelta(days=7), commits)
+    conv = json.loads((CONV / f"{day.isoformat()}.json").read_text())
+    start, end = (date.fromisoformat(conv["week"][k]) for k in ("start", "end"))
+    week = {b["slug"]: {"views": diff(now[b["slug"]], wk1.get(b["slug"], {}), "views")} for b in accounts()}
+    alltime = {b["slug"]: {"views": now[b["slug"]]["views"]} for b in accounts()}
+    return funnel.render(funnel_data(json.loads(fpath.read_text()), now, wk1, week, alltime, conv, start, end))
+
+
 def build(day: date) -> str:
     commits = report_commits()
     now = snapshot(HERE)

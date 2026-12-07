@@ -72,3 +72,12 @@
 
 .page-head h1 { max-width: 22ch }
 @media (min-width: 1100px) { .page-head h1 { max-width: none } }
+
+/* sign-in problem cards: plain explanation instead of a quote */
+.pc .pexp { margin: 0; font-size: .9rem; line-height: 1.45; color: var(--ink) }
+
+/* Instagram profile links under account names (same look as the portfolio) */
+.bnt { display: flex; flex-direction: column; gap: .1rem; min-width: 0 }
+.ig { font: 500 .8rem var(--ui); color: var(--accent-ink); text-decoration: none; overflow-wrap: anywhere }
+.ig:hover, .ig:focus-visible { text-decoration: underline }
+.accl .bnt .ig { font-weight: 500 }

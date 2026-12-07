@@ -20,6 +20,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 import build_dashboard as bd
+import build_portfolio as bp
 
 E = html.escape
 HERE = Path(__file__).resolve().parent
@@ -42,8 +43,18 @@ def bars(rows, peak=None, two=False) -> str:
         for l, v in sorted(rows, key=lambda r: -r[1])) + "</div>"
 
 
-def build(day: date) -> str:
+def ig(slug: str) -> str:
+    """The account's Instagram profile as a link (@handle), or nothing for an unknown slug."""
+    b = next((b for b in bp.accounts() if b["slug"] == slug), None)
+    if not b:
+        return ""
+    handle, url = bp.instagram(b)
+    return f'<a class="ig" href="{E(url)}" target="_blank" rel="noopener">@{E(handle)}</a>'
+
+
+def build(day: date, funnel_day: date | None = None) -> str:
     d = json.loads((DATA / f"{day.isoformat()}.json").read_text())
+    fn_css, fn_html, fn_js = bp.funnel_section(funnel_day) if funnel_day else ("", "", "")
     j, su, t = d["journey"], d["signup"], d["time"]
     md_n, rr_n = j["n"]
 
@@ -56,9 +67,9 @@ def build(day: date) -> str:
         ("Paid", d["results"][5][1], "no purchase yet"),
     ])
 
-    acc = "".join(f'<li><img src="img/{s}.jpg" alt=""><span>{E(n)}</span><b>{v:,}</b></li>' for s, n, v in d["accounts"])
-    who = "".join(
-        f'<div class="whoc"><div class="whoh"><img src="img/{k}.jpg" alt=""><b>{E(name)}</b><small>{v["n"]:,} people</small></div>'
+    acc = "".join(f'<li><img src="img/{s}.jpg" alt=""><span class="bnt">{E(n)}{ig(s)}</span><b>{v:,}</b></li>' for s, n, v in d["accounts"])
+    who = "" if not d.get("who") else "".join(
+        f'<div class="whoc"><div class="whoh"><img src="img/{k}.jpg" alt=""><span class="bnt"><b>{E(name)}</b>{ig(k)}</span><small>{v["n"]:,} people</small></div>'
         + "".join(f'<div class="wr"><span>{E(l)}</span><div class="vt"><i class="{"m" if k == "microdramas" else "r"}" style="width:{100 * n / v["n"]:.1f}%"></i><b>{n:,}</b></div></div>' for l, n in v["rows"])
         + "</div>" for k, name, v in (("microdramas", "Microdramas", d["who"]["microdramas"]), ("rich_ronnie", "Rich Ronnie", d["who"]["rich_ronnie"])))
 
@@ -73,7 +84,14 @@ def build(day: date) -> str:
     prompts = "".join(
         f'<div class="pc"><div class="ph2"><b>{g["n"]}</b><span>{E(g["group"])}</span></div><p class="q">{E(g["quote"])}</p><small>{E(g["note"])}</small></div>'
         for g in sorted(d["prompts"], key=lambda g: -g["n"]))
-    results = "".join(f'<li><span>{E(l)}</span><b>{v:,}</b></li>' for l, v in d["results"])
+    problems = "".join(
+        f'<div class="pc"><div class="ph2"><b>{p["n"]:,}</b><span>{E(p["title"])}</span></div><p class="pexp">{E(p["text"])}</p><small>{E(p["note"])}</small></div>'
+        for p in d.get("signin_problems", []))
+    problems_sec = (f'<section class="panel ch" aria-labelledby="f-h"><div class="chh"><h2 id="f-h">Why sign-in fails</h2>'
+                    f'<span class="legend">people</span></div><div class="pcs">{problems}</div><p class="fine">{E(d.get("signin_note", ""))}</p></section>'
+                    if problems else "")
+    week_label = d["week"].get("label", "This week")
+    results = "".join(f'<li><span>{E(l)}</span><b>{"pending" if v is None else f"{v:,}"}</b></li>' for l, v in d["results"])
     says = "".join(f"<li>{E(x)}</li>" for x in d["says"])
     legend = '<span class="lgd"><i class="m"></i>Microdramas</span><span class="lgd"><i class="r"></i>Rich Ronnie</span>'
 
@@ -91,7 +109,7 @@ def build(day: date) -> str:
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="picsart.css">
-<style>{css}</style>
+<style>{css}{fn_css}</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -117,10 +135,12 @@ def build(day: date) -> str:
 
   <section class="kpis" aria-label="Key numbers">{tiles}</section>
 
+  {fn_html}
+
   <div class="two eq">
     <section class="panel ch" aria-labelledby="s-h">
       <div class="chh"><h2 id="s-h">Where they came from</h2><span class="legend">people, highest first</span></div>
-      {bars(d["sources"])}
+      {bars(d["sources"]) if d.get("sources") else f'<p class="fine">{E(d.get("sources_pending", "pending"))}</p>'}
     </section>
     <section class="panel ch" aria-labelledby="a-h">
       <div class="chh"><h2 id="a-h">By account</h2><span class="legend">first visit</span></div>
@@ -130,14 +150,14 @@ def build(day: date) -> str:
   </div>
 
   <section class="panel ch" aria-labelledby="w-h">
-    <div class="chh"><h2 id="w-h">Who they are</h2><span class="legend">the two accounts that bring 99% of visitors</span></div>
-    <div class="who">{who}</div>
+    <div class="chh"><h2 id="w-h">Who they are</h2><span class="legend">the two accounts that bring almost all visitors</span></div>
+    {f'<div class="who">{who}</div>' if who else f'<p class="fine">{E(d.get("who_pending", "pending"))}</p>'}
   </section>
 
   <section class="panel ch" aria-labelledby="j-h">
     <div class="chh"><h2 id="j-h">How far they got</h2><span class="legend">{legend}</span></div>
     {bars(j["rows"], two=True)}
-    <div class="alert"><b>This week</b> {d['week']['signin']} of {d['week']['n']} new Microdramas visitors reached the sign-in page, and {d['week']['left_signin']} left there.</div>
+    <div class="alert"><b>{E(week_label)}</b> {E(d['week']['text']) if d['week'].get('text') else f"{d['week']['signin']} of {d['week']['n']} new Microdramas visitors reached the sign-in page, and {d['week']['left_signin']} left there."}</div>
   </section>
 
   <div class="two eq">
@@ -157,6 +177,8 @@ def build(day: date) -> str:
       </ul>
     </section>
   </div>
+
+  {problems_sec}
 
   <section class="panel ch" aria-labelledby="p-h">
     <div class="chh"><h2 id="p-h">What they typed</h2><span class="legend">people per kind of prompt</span></div>
@@ -183,6 +205,7 @@ def build(day: date) -> str:
 
   <footer class="foot"><p>{E(d['source'])} Updated {datetime.now():%a %-d %b %Y, %H:%M} Yerevan.</p></footer>
 </main>
+<script>{fn_js}</script>
 <script>
 document.getElementById("theme-btn").addEventListener("click", () => {{
   const r = document.documentElement; r.dataset.theme = r.dataset.theme === "light" ? "dark" : "light";
@@ -196,6 +219,7 @@ document.getElementById("theme-btn").addEventListener("click", () => {{
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--day", type=date.fromisoformat, required=True)
+    ap.add_argument("--funnel-day", type=date.fromisoformat, help="portfolio report day whose 'From views to paying' funnel to show")
     ap.add_argument("--gitlab", action="store_true", help="publish under /visitors/ on the dashboard's GitLab Pages site")
     a = ap.parse_args()
     OUT.mkdir(exist_ok=True)
@@ -203,7 +227,7 @@ def main() -> None:
     shutil.copytree(bd.KIT / "fonts", OUT / "fonts", dirs_exist_ok=True)
     shutil.copytree(HERE / "portfolio/img", OUT / "img", dirs_exist_ok=True)
     page = OUT / "index.html"
-    page.write_text(build(a.day))
+    page.write_text(build(a.day, a.funnel_day))
     print(page)
     if a.gitlab:
         pub = bd.GITLAB / "public/visitors"
