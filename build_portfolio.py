@@ -66,6 +66,7 @@ PURPOSE = {
     "dolly": "Reach through a character people follow for her: a baby-doll faced girl on dance, beauty and fashion trends.",
     "strong_arthur": "Reach through a character people follow for him: a grandpa with impossible strength in the gym and beyond.",
     "big_hands_boris": "Reach through a character people follow for him: a deadpan street-food cook with giant hands.",
+    "fruit_drama": "Reach through a story people follow: short dramas where every character is a fruit with a price tag.",
 }
 
 # The AI influencer accounts (Instagram only, no Picsart branding, ADR 0006). slug = their bio-link utm_campaign.
@@ -82,14 +83,16 @@ INFLUENCERS = [
          concept="AI influencer @pingi.ai: a baby penguin girl in everyday office, gym and money moments."),
     dict(slug="rich_lolita", handle="richlolita.ai", name="Rich Lolita", launched=date(2026, 11, 19),
          concept="AI influencer @richlolita.ai: Rich Ronnie's wife, a red-haired trillionaire, recasts of viral luxury clips."),
-    dict(slug="rich_johnny", handle="richjohnny.ai", name="Rich Johnny", launched=date(2026, 11, 24),
-         concept="AI influencer @richjohnny.ai: an over-the-top rich show-off, recasts of viral flex clips."),
+    dict(slug="rich_johnny", handle="richjohnny.ai", name="Rich Johnny", launched=date(2026, 11, 24), retired=date(2026, 12, 8), now_handle="fruitsdramas.ai",
+         concept="AI influencer @richjohnny.ai: an over-the-top rich show-off, recasts of viral flex clips. Ran Nov 24 to Dec 8; the account became @fruitsdramas.ai on Dec 9."),
     dict(slug="dolly", handle="dollylucy.ai", name="Dolly Lucy", launched=date(2026, 11, 25),
          concept="AI influencer @dollylucy.ai: a baby-doll faced girl, recasts of viral dance, beauty and fashion clips."),
     dict(slug="strong_arthur", handle="strongarthur.ai", name="Strong Arthur", launched=date(2026, 11, 25),
          concept="AI influencer @strongarthur.ai: a super-strong grandpa, recasts of viral gym and strength clips."),
     dict(slug="big_hands_boris", handle="bigboris.ai", name="Big Boris", launched=date(2026, 11, 25),
          concept="AI influencer @bigboris.ai: a cook with giant hands, recasts of viral street-food clips."),
+    dict(slug="fruit_drama", handle="fruitsdramas.ai", name="Fruit Drama", launched=date(2026, 12, 9),
+         concept="AI microdramas @fruitsdramas.ai: Pixar-style fruit characters in viral drama plots (the former @richjohnny.ai account)."),
 ]
 def accounts() -> list[dict]:
     return be.BRANDS + INFLUENCERS
@@ -339,8 +342,8 @@ def auto_notes(week: dict, prev: dict, names: dict, tw: dict, ta: dict) -> list[
 
 def instagram(b: dict) -> tuple[str, str]:
     """The account's Instagram handle (without @) and profile URL."""
-    if b.get("handle"):
-        return b["handle"], f"https://www.instagram.com/{b['handle']}/"
+    if b.get("handle"):  # a renamed account's old handle no longer resolves: link to the profile it became
+        return b["handle"], f"https://www.instagram.com/{b.get('now_handle', b['handle'])}/"
     _, handle, url = next(x for x in b["plats"] if x[0] == "Instagram")
     return handle.lstrip("@"), url
 
